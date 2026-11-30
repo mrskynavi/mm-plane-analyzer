@@ -132,3 +132,23 @@ test('Fusion: Baubrett-Ausrichtung legt die Unterseite je Abschnitt in eine Eben
   assert.ok(r.board.stations.every(b => Math.abs(b.twist) < 0.5));
   assert.ok(FU.script(model, project.profiles, 'wing', { board: true }).includes('# Baubrett-Ausrichtung'));
 });
+
+test('Fusion: schräge Wurzelrippe', () => {
+  const { project, model } = wing();
+  const r = FU.sections(model, project.profiles, 'wing', { rootAngle: 2 });
+  const s0 = r.sections[0], le = s0.pts.reduce((a, p) => (p[0] < a[0] ? p : a)), te = s0.pts[0];
+  // Endleiste 250·tan 2° = 8,73 mm zur Rumpfmitte hin, Nasenleiste bleibt
+  assert.ok(Math.abs(le[1]) < 1e-9);
+  assert.ok(Math.abs(te[1] + 250 * Math.tan(2 * Math.PI / 180)) < 0.05);
+  assert.strictEqual(r.rootAngle, 2);
+  const py = FU.script(model, project.profiles, 'wing', { rootAngle: 2 });
+  assert.ok(py.includes('setByAngle') && py.includes('Wurzelrippe in der Draufsicht um 2°'));
+  // andere Stationen unverändert quer zur Spannweite; Zwischenschnitte zur Wurzel hin anteilig schräg,
+  // aber jeder Schnitt liegt in einer senkrechten Ebene (y linear in x)
+  assert.ok(r.sections.filter(s => !s.between).slice(1).every(s => Math.max(...s.pts.map(p => p[1])) - Math.min(...s.pts.map(p => p[1])) < 1e-9));
+  for (const s of r.sections) {
+    const a = s.pts.reduce((m, p) => (p[0] < m[0] ? p : m)), b = s.pts[0];
+    const k = (b[1] - a[1]) / (b[0] - a[0]);
+    assert.ok(s.pts.every(p => Math.abs(p[1] - a[1] - k * (p[0] - a[0])) < 1e-6), s.name);
+  }
+});

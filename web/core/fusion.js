@@ -162,6 +162,15 @@
       out.push({ name: nameOf(part, dist), y: dist, chord: c, te: Math.max(MIN_TE, gap), kink, pts, dihedral: s.dihedral || 0 });
     }
     const board = opts.board ? alignBoard(out) : null;
+    // Schräge Wurzelrippe (Draufsicht): erste Station um die Nasenleiste gedreht, + = Endleiste zur
+    // Rumpfmitte hin. Höhe folgt der Querneigung (Brett oder V-Form), damit die Unterseite auf dem Brett bleibt.
+    const rootAngle = Number(opts.rootAngle) || 0;
+    if (rootAngle && out.length) {
+      const q = out[0], L = q.pts.reduce((m, p) => (p[0] < m[0] ? p : m)), t = Math.tan(rootAngle * RAD);
+      const roll = Math.tan((board && board.boards.length ? board.boards[0].roll : q.dihedral) * RAD);
+      q.pts = q.pts.map(p => { const dy = -(p[0] - L[0]) * t; return [p[0], p[1] + dy, p[2] + dy * roll]; });
+      q.rootAngle = rootAngle;
+    }
     // Zwischenschnitte in langen Segmenten, linear wie in der App gerechnet, damit der Loft zwischen
     // weit auseinanderliegenden Stationen nicht ausbaucht (gerade Nasen- und Endleiste bleiben gerade)
     const step = opts.step || STEP;
@@ -203,7 +212,7 @@
       });
     }
     const maxDihedral = Math.max(...st.slice(k0).map(s => Math.abs(s.dihedral || 0)));
-    return { part, start: y0, skipped: k0, stations: out, sections: all, tip, missing, maxDihedral, board };
+    return { part, start: y0, skipped: k0, stations: out, sections: all, tip, missing, maxDihedral, board, rootAngle };
   }
 
   const f = v => (Math.round(v * 1e4) / 1e4).toString();
@@ -237,10 +246,11 @@
       r.board.stations.forEach(b => head.push(`#   ${b.name}: ${b.twist >= 0 ? '+' : ''}${b.twist.toFixed(2)}°, Nasenleiste ${b.dz >= 0 ? '+' : ''}${b.dz.toFixed(2)} mm`));
       r.board.boards.forEach(b => head.push(`#   Brett ${b.from} bis ${b.to}: quer ${b.roll >= 0 ? '+' : ''}${b.roll.toFixed(2)}°, längs ${Math.abs(b.pitch).toFixed(2)}° ${b.pitch >= 0 ? 'nach hinten steigend' : 'nach hinten fallend'} (Unterseite)`));
     }
+    if (r.rootAngle) head.push('#', `# Wurzelrippe in der Draufsicht um ${Math.abs(r.rootAngle)}° gedreht: Endleiste ${r.rootAngle > 0 ? 'zur Rumpfmitte hin' : 'nach aussen'} (um die Nasenleiste).`);
     if (r.maxDihedral > 10) head.push(`# Achtung: V-Form bis ${f(r.maxDihedral)}°, die senkrechten Schnitte sind dort um cos(V-Form) zu dünn.`);
     return head.join('\n') + `
 
-import adsk.core, adsk.fusion, traceback
+import adsk.core, adsk.fusion, traceback, math
 
 NAME = ${pyStr(label.trim())}
 LOFT = True     # False: nur die Skizzen, z. B. um sie im bestehenden Loft zu tauschen
@@ -264,17 +274,41 @@ def punkt(p):
     return adsk.core.Point3D.create(y, z, x)
 
 
-def skizze(comp, name, pts):
+def ebene_fuer(comp, name, pts):
+    # Schnitt mit gleicher Spannweite überall: Ebene parallel zur YZ-Ebene. Sonst (schräge Wurzelrippe):
+    # senkrechte Ebene durch die Linie Nasenleiste–Endleiste in der Draufsicht.
+    ys = [p[1] for p in pts]
     pin = comp.constructionPlanes.createInput()
-    pin.setByOffset(comp.yZConstructionPlane, adsk.core.ValueInput.createByReal(punkt(pts[0]).x))
+    if max(ys) - min(ys) < 1e-6:
+        pin.setByOffset(comp.yZConstructionPlane, adsk.core.ValueInput.createByReal(punkt(pts[0]).x))
+    else:
+        unten = comp.xYConstructionPlane if HOCH == 'Z' else comp.xZConstructionPlane
+        lage = comp.sketches.add(unten)
+        lage.name = name + '_Lage'
+        nase = min(pts, key=lambda p: p[0])
+        ende = max(pts, key=lambda p: p[0])
+        a = lage.modelToSketchSpace(punkt((nase[0], nase[1], 0)))
+        b = lage.modelToSketchSpace(punkt((ende[0], ende[1], 0)))
+        a = adsk.core.Point3D.create(a.x, a.y, 0)
+        b = adsk.core.Point3D.create(b.x, b.y, 0)
+        linie = lage.sketchCurves.sketchLines.addByTwoPoints(a, b)
+        lage.isVisible = False
+        pin.setByAngle(linie, adsk.core.ValueInput.createByReal(math.pi / 2), unten)
     ebene = comp.constructionPlanes.add(pin)
     ebene.name = name
+    return ebene
+
+
+def skizze(comp, name, pts):
+    ebene = ebene_fuer(comp, name, pts)
     sk = comp.sketches.add(ebene)
     sk.name = name
     sk.isComputeDeferred = True
     coll = adsk.core.ObjectCollection.create()
     for p in pts:
-        coll.add(sk.modelToSketchSpace(punkt(p)))
+        q = sk.modelToSketchSpace(punkt(p))
+        # genau in die Skizzenebene legen (Rundung der Koordinaten), sonst wird die Kurve räumlich
+        coll.add(adsk.core.Point3D.create(q.x, q.y, 0))
     spl = sk.sketchCurves.sketchFittedSplines.add(coll)
     sk.sketchCurves.sketchLines.addByTwoPoints(spl.startSketchPoint, spl.endSketchPoint)
     sk.isComputeDeferred = False
