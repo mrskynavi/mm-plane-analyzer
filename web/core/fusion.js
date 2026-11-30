@@ -152,14 +152,17 @@
       }
       const le = P[i].le;
       // Schränkung um die Nasenleiste, positiv = Nase hoch
+      // Tiefe der (schrägen) Wurzelrippe in mm, z. B. aus dem Bauplan: Profil nur in der Länge gestreckt,
+      // die Höhen bleiben (Holmhöhe wie gerechnet)
+      const cx = i === k0 && Number(opts.rootChord) > c ? Number(opts.rootChord) : c;
       const pts = geo.map(([x, z]) => {
-        const xr = x * c * ct + z * c * sn, zr = z * c * ct - x * c * sn;
+        const xr = x * cx * ct + z * c * sn, zr = z * c * ct - x * cx * sn;
         return [le[0] - o[0] + xr, le[1] - o[1], le[2] - o[2] + zr];
       });
       const dist = s.y - y0;
       // Knick der V-Form: dort endet ein Loft und der nächste beginnt, sonst rundet Fusion den Knick aus
       const kink = i > k0 && i < st.length - 1 && (st[i - 1].dihedral || 0) !== (s.dihedral || 0);
-      out.push({ name: nameOf(part, dist), y: dist, chord: c, te: Math.max(MIN_TE, gap), kink, pts, dihedral: s.dihedral || 0 });
+      out.push({ name: nameOf(part, dist), y: dist, chord: cx, te: Math.max(MIN_TE, gap), kink, pts, dihedral: s.dihedral || 0 });
     }
     const board = opts.board ? alignBoard(out) : null;
     // Schräge Wurzelrippe (Draufsicht): erste Station um die Nasenleiste gedreht, + = Endleiste zur
@@ -247,6 +250,10 @@
       r.board.boards.forEach(b => head.push(`#   Brett ${b.from} bis ${b.to}: quer ${b.roll >= 0 ? '+' : ''}${b.roll.toFixed(2)}°, längs ${Math.abs(b.pitch).toFixed(2)}° ${b.pitch >= 0 ? 'nach hinten steigend' : 'nach hinten fallend'} (Unterseite)`));
     }
     if (r.rootAngle) head.push('#', `# Wurzelrippe in der Draufsicht um ${Math.abs(r.rootAngle)}° gedreht: Endleiste ${r.rootAngle > 0 ? 'zur Rumpfmitte hin' : 'nach aussen'} (um die Nasenleiste).`);
+    if (r.stations.length) {
+      const q = r.stations[0], le = q.pts.reduce((m, p) => (p[0] < m[0] ? p : m)), te = q.pts[0];
+      if (r.rootAngle || Number(opts.rootChord) > 0) head.push(`# Wurzelrippe: Tiefe ${f(te[0] - le[0])} mm, Länge entlang der Rippe ${f(Math.round(Math.hypot(te[0] - le[0], te[1] - le[1]) * 10) / 10)} mm.`);
+    }
     if (r.maxDihedral > 10) head.push(`# Achtung: V-Form bis ${f(r.maxDihedral)}°, die senkrechten Schnitte sind dort um cos(V-Form) zu dünn.`);
     return head.join('\n') + `
 

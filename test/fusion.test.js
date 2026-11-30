@@ -152,3 +152,15 @@ test('Fusion: schräge Wurzelrippe', () => {
     assert.ok(s.pts.every(p => Math.abs(p[1] - a[1] - k * (p[0] - a[0])) < 1e-6), s.name);
   }
 });
+
+test('Fusion: Tiefe der Wurzelrippe aus dem Bauplan, Höhe bleibt', () => {
+  const { project, model } = wing();
+  const a = FU.sections(model, project.profiles, 'wing', { rootAngle: 2 });
+  const b = FU.sections(model, project.profiles, 'wing', { rootAngle: 2, rootChord: 270, board: true });
+  const h = q => Math.max(...q.pts.map(p => p[2])) - Math.min(...q.pts.map(p => p[2]));
+  const s0 = b.sections[0], le = s0.pts.reduce((m, p) => (p[0] < m[0] ? p : m));
+  assert.ok(Math.abs(s0.pts[0][0] - le[0] - 270) < 0.5);
+  assert.ok(Math.abs(s0.pts[0][1] + 270 * Math.tan(2 * Math.PI / 180)) < 0.05);
+  assert.ok(Math.abs(h(s0) - h(a.sections[0])) < 0.6);
+  assert.ok(FU.script(model, project.profiles, 'wing', { rootAngle: 2, rootChord: 270 }).includes('# Wurzelrippe: Tiefe 270'));
+});
