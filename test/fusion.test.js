@@ -90,3 +90,45 @@ test('Fusion: Start ab gewählter Station', () => {
   assert.strictEqual(FU.startIndex(model.wing.stations, { fromY: 960 }), 3); // letzte Station geht nicht, eine davor
   assert.strictEqual(FU.startIndex(model.wing.stations, {}), 1);
 });
+
+test('Fusion: Baubrett-Ausrichtung legt die Unterseite je Abschnitt in eine Ebene', () => {
+  const { project, model } = wing();
+  // AG-35s-artig: Unterseite ab 20 % gerade
+  // Nase 2 % über der geraden Unterseite (wie AG-35): Unterseite schräg zur Sehne
+  const nose = x => (x < 0.2 ? 0.02 * (1 - x / 0.2) ** 2 : 0);
+  const pts = [];
+  for (let k = 40; k >= 0; k--) { const x = (1 - Math.cos(Math.PI * k / 40)) / 2; pts.push([x, 0.18 * Math.sqrt(x) * (1 - x) + nose(x)]); }
+  for (let k = 1; k <= 40; k++) { const x = (1 - Math.cos(Math.PI * k / 40)) / 2; pts.push([x, x < 0.2 ? nose(x) - 0.05 * Math.sqrt(x) * (0.2 - x) / 0.2 : 0]); }
+  const flat = PR.addProfile(project, { datText: 'Flach\n' + pts.map(p => p[0].toFixed(6) + ' ' + p[1].toFixed(6)).join('\n'), source: 'import' });
+  model.wing.stations.forEach(s => { s.profileId = flat.id; });
+  // Wurzel dünner (wie holmgleich: Dicke und Wölbung gemeinsam ×0,85): Unterseite anders geneigt
+  const thin = PR.addProfile(project, { datText: 'Duenn\n' + pts.map(p => p[0].toFixed(6) + ' ' + (p[1] * 0.85).toFixed(6)).join('\n'), source: 'import' });
+  model.wing.stations[0].profileId = model.wing.stations[1].profileId = thin.id;
+  const plain = FU.sections(model, project.profiles, 'wing');
+  const r = FU.sections(model, project.profiles, 'wing', { board: true });
+  assert.ok(!plain.board && r.board);
+  assert.strictEqual(r.board.stations.length, r.stations.length);
+  assert.strictEqual(r.board.boards.length, 2);
+  // Brettwinkel quer: Unterschied etwa die V-Form 5°
+  assert.ok(Math.abs(r.board.boards[1].roll - r.board.boards[0].roll - 5) < 0.3);
+  const low = q => { const p = q.pts, i = p.reduce((m, v, k) => (v[0] < p[m][0] ? k : m), 0); return p.slice(i).filter(v => (v[0] - p[i][0]) / q.chord >= 0.3); };
+  const segs = [[]];
+  r.sections.filter(s => !s.tipSection).forEach(s => { segs[segs.length - 1].push(s); if (s.kink) segs.push([s]); });
+  for (const g of segs) {
+    // Ebene durch drei Punkte: Unterseite der ersten Station bei 40 % und 90 %, letzte Station bei 60 %
+    const a = low(g[0]), b = low(g[g.length - 1]);
+    const p1 = a[Math.floor(a.length * 0.2)], p2 = a[a.length - 2], p3 = b[Math.floor(b.length / 2)];
+    const u = p2.map((v, k) => v - p1[k]), v = p3.map((w, k) => w - p1[k]);
+    const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const len = Math.hypot(...nrm);
+    for (const s of g) for (const p of low(s)) {
+      const dist = Math.abs(nrm.reduce((acc, c, k) => acc + c * (p[k] - p1[k]), 0)) / len;
+      assert.ok(dist < 0.05, `${s.name}: ${dist.toFixed(3)} mm neben dem Brett`);
+    }
+  }
+  // dünne Wurzel und dicke Station dagegen verdreht, aber nur wenig
+  const tw = r.board.stations.map(b => b.twist);
+  assert.ok(Math.max(...tw) - Math.min(...tw) > 0.05);
+  assert.ok(r.board.stations.every(b => Math.abs(b.twist) < 0.5));
+  assert.ok(FU.script(model, project.profiles, 'wing', { board: true }).includes('# Baubrett-Ausrichtung'));
+});
