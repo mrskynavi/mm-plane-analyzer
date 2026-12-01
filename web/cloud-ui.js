@@ -364,6 +364,7 @@
     if (document.activeElement !== $('ghRepo')) $('ghRepo').value = c.repo;
     $('ghToken').placeholder = c.token ? 'gespeichert (zum Ändern neu einfügen)' : 'github_pat_…';
     $('ghOff').hidden = !on;
+    if ($('ghCopyRow')) $('ghCopyRow').hidden = !(on && c.token);
     $('ghConnect').textContent = on ? 'Prüfen und abgleichen' : 'Verbinden';
     const last = store.get(K.last);
     $('ghState').textContent = !on
@@ -385,6 +386,18 @@
       if (st.state === 'ok') toast(`Mit ${repo} verbunden`);
     } catch (e) { show(active() ? 'error' : 'off', e.message); toast(`GitHub: ${e.message}`); }
     finally { $('ghConnect').disabled = false; renderSettings(); }
+  };
+  // Den gespeicherten Zugang (Repo + Schlüssel) in die Zwischenablage, damit die Desktop-App ihn übernimmt
+  if ($('ghCopy')) $('ghCopy').onclick = async () => {
+    const c = cfg();
+    if (!c.token) { toast('Auf diesem Gerät ist kein Schlüssel gespeichert'); return; }
+    const text = `${CL.parseRepo(c.repo) || c.repo} ${c.token}`;
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); } finally { t.remove(); }
+    }
+    toast('Zugang kopiert. In der Desktop-App unter Hangar & Export ins Schlüsselfeld einfügen und „Speichern und abgleichen“ drücken.');
   };
   $('ghOff').onclick = async () => {
     // Kopien, die schon auf GitHub sind, wegräumen; offline Geändertes bleibt auf dem Gerät
