@@ -249,7 +249,7 @@
       r.board.stations.forEach(b => head.push(`#   ${b.name}: ${b.twist >= 0 ? '+' : ''}${b.twist.toFixed(2)}°, Nasenleiste ${b.dz >= 0 ? '+' : ''}${b.dz.toFixed(2)} mm`));
       r.board.boards.forEach(b => head.push(`#   Brett ${b.from} bis ${b.to}: quer ${b.roll >= 0 ? '+' : ''}${b.roll.toFixed(2)}°, längs ${Math.abs(b.pitch).toFixed(2)}° ${b.pitch >= 0 ? 'nach hinten steigend' : 'nach hinten fallend'} (Unterseite)`));
     }
-    if (r.rootAngle) head.push('#', `# Wurzelrippe in der Draufsicht um ${Math.abs(r.rootAngle)}° gedreht: Endleiste ${r.rootAngle > 0 ? 'zur Rumpfmitte hin' : 'nach aussen'} (um die Nasenleiste).`);
+    if (r.rootAngle) head.push('#', `# Wurzelrippe in der Draufsicht um ${f(Math.round(Math.abs(r.rootAngle) * 100) / 100)}° gedreht: Endleiste ${r.rootAngle > 0 ? 'zur Rumpfmitte hin' : 'nach aussen'} (um die Nasenleiste).`);
     if (r.stations.length) {
       const q = r.stations[0], le = q.pts.reduce((m, p) => (p[0] < m[0] ? p : m)), te = q.pts[0];
       if (r.rootAngle || Number(opts.rootChord) > 0) head.push(`# Wurzelrippe: Tiefe ${f(te[0] - le[0])} mm, Länge entlang der Rippe ${f(Math.round(Math.hypot(te[0] - le[0], te[1] - le[1]) * 10) / 10)} mm.`);
@@ -263,6 +263,7 @@ NAME = ${pyStr(label.trim())}
 LOFT = True     # False: nur die Skizzen, z. B. um sie im bestehenden Loft zu tauschen
 HOCH = 'Y'      # 'Y': Y nach oben, Z nach hinten (Fusion-Standard); 'Z': Z nach oben, Y nach hinten
 SPIEGELN = False  # True: Spannweite nach -X (linke Hälfte)
+SCHIENEN = True  # True: Nasen- und Endleiste als Führungsschienen im Loft, damit die Kanten genau gerade bzw. rund laufen
 RANDSPITZE = ${r.tip ? 'True ' : 'False'}  # True: Loft läuft über die Ellipsenschnitte (_Rand1…4) bis in den Punkt, wo die Tiefe null wird
 SPITZE = ${r.tip ? `(${r.tip.pt.map(f).join(', ')})  # ${f(r.tip.dist)} mm ausserhalb der letzten Station` : 'None'}
 
@@ -321,7 +322,20 @@ def skizze(comp, name, pts):
     sk.isComputeDeferred = False
     if sk.profiles.count < 1:
         raise Exception('Skizze ' + name + ' ist nicht geschlossen.')
-    return sk.profiles.item(0)
+    # Nasen- und Endleistenpunkt im Raum, für die Führungsschienen
+    iLe = min(range(len(pts)), key=lambda k: pts[k][0])
+    return sk.profiles.item(0), spl.fitPoints.item(iLe).worldGeometry, spl.startSketchPoint.worldGeometry
+
+
+def schiene(comp, name, punkte):
+    sk = comp.sketches.add(comp.xYConstructionPlane)
+    sk.name = name
+    coll = adsk.core.ObjectCollection.create()
+    for q in punkte:
+        coll.add(sk.modelToSketchSpace(q))
+    spl = sk.sketchCurves.sketchFittedSplines.add(coll)
+    sk.isVisible = False
+    return spl
 
 
 def run(context):
@@ -337,9 +351,14 @@ def run(context):
         comp = occ.component
         comp.name = NAME
         profile = []
+        nasen = []
+        enden = []
         knicke = []
         for name, knick, pts in STATIONEN:
-            profile.append(skizze(comp, name, pts))
+            pr, nase, ende = skizze(comp, name, pts)
+            profile.append(pr)
+            nasen.append(nase)
+            enden.append(ende)
             if knick:
                 knicke.append(len(profile) - 1)
         notiz = []
@@ -347,11 +366,13 @@ def run(context):
             lofts = comp.features.loftFeatures
             zustand = {'koerper': None}
 
-            def loft(teile):
+            def loft(teile, schienen=None):
                 op = adsk.fusion.FeatureOperations.NewBodyFeatureOperation if zustand['koerper'] is None else adsk.fusion.FeatureOperations.JoinFeatureOperation
                 li = lofts.createInput(op)
                 for pr in teile:
                     li.loftSections.add(pr)
+                for sch in (schienen or []):
+                    li.centerLineOrRails.addRail(sch)
                 li.isSolid = True
                 try:
                     f = lofts.add(li)
@@ -376,8 +397,22 @@ def run(context):
             # Lehnt Fusion das ab: ohne Spitze (Ende im kleinsten Ellipsenschnitt), sonst Station für Station.
             grenzen = [0] + knicke + [len(profile) - 1]
             for g in range(len(grenzen) - 1):
-                teile = profile[grenzen[g]:grenzen[g + 1] + 1]
+                a, b = grenzen[g], grenzen[g + 1] + 1
+                teile = profile[a:b]
                 letzter = g == len(grenzen) - 2
+                sp = [spitze.worldGeometry] if letzter and spitze is not None else []
+                schienen = None
+                if SCHIENEN and len(teile) > 2:
+                    try:
+                        schienen = [schiene(comp, 'Nasenleiste_' + str(g + 1), nasen[a:b] + sp), schiene(comp, 'Endleiste_' + str(g + 1), enden[a:b] + sp)]
+                    except:
+                        schienen = None
+                if schienen and letzter and spitze is not None and loft(teile + [spitze], schienen):
+                    continue
+                if schienen and not sp and loft(teile, schienen):
+                    continue
+                if schienen:
+                    notiz.append('Abschnitt ab ' + STATIONEN[a][0] + ' ohne Führungsschienen gelofted')
                 if letzter and spitze is not None and loft(teile + [spitze]):
                     continue
                 if loft(teile):

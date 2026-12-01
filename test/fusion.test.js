@@ -142,7 +142,7 @@ test('Fusion: schräge Wurzelrippe', () => {
   assert.ok(Math.abs(te[1] + 250 * Math.tan(2 * Math.PI / 180)) < 0.05);
   assert.strictEqual(r.rootAngle, 2);
   const py = FU.script(model, project.profiles, 'wing', { rootAngle: 2 });
-  assert.ok(py.includes('setByAngle') && py.includes('Wurzelrippe in der Draufsicht um 2°'));
+  assert.ok(py.includes('setByAngle') && py.includes('Wurzelrippe in der Draufsicht um 2°') && py.includes('addRail'));
   // andere Stationen unverändert quer zur Spannweite; Zwischenschnitte zur Wurzel hin anteilig schräg,
   // aber jeder Schnitt liegt in einer senkrechten Ebene (y linear in x)
   assert.ok(r.sections.filter(s => !s.between).slice(1).every(s => Math.max(...s.pts.map(p => p[1])) - Math.min(...s.pts.map(p => p[1])) < 1e-9));
