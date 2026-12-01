@@ -1036,6 +1036,7 @@ body.asking .askpop button,body.asking .askpop select{cursor:pointer!important}
     <div class="field"><span>GitHub-Sync (alle Geräte)</span>
       <div class="row"><input class="txt" id="ghRepo" placeholder="besitzer/repo, z. B. mrskynavi/mm-plane-daten" autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1 1 16em;width:auto"></div>
       <div class="row"><input class="txt" id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" autocapitalize="off" style="flex:1 1 16em;width:auto"><button type="button" class="btn ghost sm" id="ghConnect">Verbinden</button><button type="button" class="btn ghost sm" id="ghOff" hidden>Ausschalten</button></div>
+      <div class="row" id="ghCopyRow" hidden><button type="button" class="btn ghost sm" id="ghCopy">Zugang für die Desktop-App kopieren</button></div>
       <p class="hint" id="ghState"></p>
       <p class="hint">Projekte liegen dann im Ordner „projekte“ deines Repos und werden nach jeder Änderung automatisch gespeichert. Beim Öffnen der App und beim Zurückwechseln lädt sie den neuesten Stand. Der Schlüssel (fine-grained Token, nur dieses Repo, Contents: Read and write) bleibt in diesem Browser und geht nur an api.github.com.</p>
     </div>
