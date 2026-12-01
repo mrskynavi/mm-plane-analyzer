@@ -387,17 +387,17 @@
     } catch (e) { show(active() ? 'error' : 'off', e.message); toast(`GitHub: ${e.message}`); }
     finally { $('ghConnect').disabled = false; renderSettings(); }
   };
-  // Den gespeicherten Zugang (Repo + Schlüssel) in die Zwischenablage, damit die Desktop-App ihn übernimmt
+  // Den gespeicherten Schlüssel in die Zwischenablage, damit die Desktop-App ihn übernimmt
   if ($('ghCopy')) $('ghCopy').onclick = async () => {
     const c = cfg();
     if (!c.token) { toast('Auf diesem Gerät ist kein Schlüssel gespeichert'); return; }
-    const text = `${CL.parseRepo(c.repo) || c.repo} ${c.token}`;
+    const text = c.token; // nur der Schlüssel: passt so in jede Version der Desktop-App
     try { await navigator.clipboard.writeText(text); }
     catch {
       const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
       try { document.execCommand('copy'); } finally { t.remove(); }
     }
-    toast('Zugang kopiert. In der Desktop-App unter Hangar & Export ins Schlüsselfeld einfügen und „Speichern und abgleichen“ drücken.');
+    toast(`Schlüssel kopiert (Repo ${CL.parseRepo(c.repo)}). In der Desktop-App unter Hangar & Export ins Schlüsselfeld einfügen und „Speichern und abgleichen“ drücken.`);
   };
   $('ghOff').onclick = async () => {
     // Kopien, die schon auf GitHub sind, wegräumen; offline Geändertes bleibt auf dem Gerät
