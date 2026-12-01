@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script>try{ const t=localStorage.getItem('mmpa.theme'); if (t==='light'||t==='dark') document.documentElement.dataset.theme=t; }catch(e){}</script>
 <script src="vendor/chart.umd.min.js"></script>
-<script>window.MMPA_BUILD = '76'; // bei jeder Änderung an den Rechenkernen erhöhen (Worker und Seite müssen zusammenpassen)</script>
+<script>window.MMPA_BUILD = '78'; // bei jeder Änderung an den Rechenkernen erhöhen (Worker und Seite müssen zusammenpassen)</script>
 <script src="core/profil.js"></script>
 <script src="core/nf-gewichte.js"></script>
 <script src="core/neuralfoil.js"></script>
@@ -973,6 +973,9 @@ body.asking .askpop button,body.asking .askpop select{cursor:pointer!important}
   <h2 id="fusionTitle">Für Fusion</h2>
   <div class="setform">
     <label class="field"><span>Ab Station</span><select id="fusionFrom"></select></label>
+    <div class="field"><span>Baubrett</span><span class="pol-ctrl"><label title="Für den Bau auf einem geraden Brett: je Abschnitt gleicher V-Form liegt die gerade Unterseite ab 30 % Tiefe (hinter der D-Box) bis zur Endleiste in einer Ebene. Die Stationen werden dafür leicht gedreht, die Endleistendicke kommt ganz nach oben."><input type="checkbox" id="fusionBoard"> Unterseite hinter der D-Box auf einer Ebene</label></span></div>
+    <label class="field"><span>Wurzelrippe schräg (°)</span><input type="number" id="fusionRoot" step="0.1" min="-10" max="10" value="0" title="Erste Station in der Draufsicht um die Nasenleiste gedreht. + = Endleiste zur Rumpfmitte hin (wie beim Moswey 2°)."></label>
+    <label class="field"><span>Tiefe Wurzelrippe (mm)</span><input type="number" id="fusionRootChord" step="0.1" min="0" placeholder="wie gerechnet" title="Tiefe der ersten Station in Flugrichtung, z. B. aus dem Bauplan, wenn die schräge Wurzelrippe bis in die Endleisten-Ausrundung reicht. Leer = wie gerechnet. Nur länger, die Profilhöhe bleibt."></label>
     <p class="hint" id="fusionInfo"></p>
     <div class="row end"><button type="button" class="btn ghost" id="fusionCancel">Abbrechen</button><button type="button" class="btn" id="fusionGo">ZIP laden</button></div>
   </div>
@@ -2492,13 +2495,15 @@ for (const which of ['wing', 'tail']) {
 // Python-Skript für Autodesk Fusion: Skizzen je Station und Loft. Vorher wählen, ab welcher Station
 // (die Stationen im Rumpf will man nicht zeichnen); die Wahl bleibt im Modell (m.fusion.wing/tail = y in mm).
 let fusionPart = 'wing';
-function fusionOpts() { return { fromY: parseFloat($('fusionFrom').value) }; }
+function fusionOpts() { const a = parseFloat($('fusionRoot').value); const rc = parseFloat($('fusionRootChord').value); return { fromY: parseFloat($('fusionFrom').value), board: $('fusionBoard').checked, rootAngle: Number.isFinite(a) ? Math.max(-10, Math.min(10, a)) : 0, rootChord: Number.isFinite(rc) && rc > 0 ? rc : null }; }
 function fusionInfo() {
   try {
     const r = MMPA.fusion.sections(curModel(), project.profiles, fusionPart, fusionOpts());
     $('fusionInfo').textContent = `${r.stations.length} Stationen, ${r.sections.length} Schnitte; Nullpunkt an der Nasenleiste dieser Station, X = Spannweite ab hier` +
       (r.tip ? `; Randbogen mit Ellipsenschnitten bis in die Spitze (${fmt(r.tip.dist, 1)} mm ausserhalb der letzten Station)` : '') +
-      (r.missing.length ? `; ohne Profil weggelassen: ${r.missing.join(', ')} mm` : '') + '.';
+      (r.missing.length ? `; ohne Profil weggelassen: ${r.missing.join(', ')} mm` : '') + '.' +
+      (r.board ? ' Baubrett: Stationen gedreht ' + r.board.stations.map(b => `${fmt(b.y, 0)}: ${b.twist >= 0 ? '+' : ''}${fmt(b.twist, 2)}°`).join(', ') +
+        ` (+ = Nase hoch); Nasenleiste höchstens ${fmt(Math.max(...r.board.stations.map(b => Math.abs(b.dz))), 1)} mm verschoben.` : '');
   } catch (e) { $('fusionInfo').textContent = e.message; }
 }
 document.querySelectorAll('[data-fusion]').forEach(b => b.addEventListener('click', () => {
@@ -2510,16 +2515,22 @@ document.querySelectorAll('[data-fusion]').forEach(b => b.addEventListener('clic
   $('fusionTitle').textContent = fusionPart === 'wing' ? 'Flügel für Fusion' : 'Höhenleitwerk für Fusion';
   $('fusionFrom').innerHTML = st.slice(0, -1).map((s, i) =>
     `<option value="${s.y}"${i === k0 ? ' selected' : ''}>${i + 1}: ${fmt(s.y, 1)} mm, Tiefe ${fmt(s.chord, 1)} mm${i === FU.firstStation(st) && i > 0 ? ' (erste ausserhalb Rumpf)' : ''}</option>`).join('');
+  $('fusionBoard').checked = !!(m.fusion && m.fusion.board && m.fusion.board[fusionPart]);
+  $('fusionRoot').value = (m.fusion && m.fusion.rootAngle && m.fusion.rootAngle[fusionPart]) || 0;
+  $('fusionRootChord').value = (m.fusion && m.fusion.rootChord && m.fusion.rootChord[fusionPart]) || '';
   fusionInfo();
   $('fusionDlg').showModal();
 }));
 $('fusionFrom').onchange = fusionInfo;
+$('fusionBoard').onchange = fusionInfo;
+$('fusionRoot').oninput = fusionInfo;
+$('fusionRootChord').oninput = fusionInfo;
 $('fusionCancel').onclick = () => $('fusionDlg').close();
 $('fusionGo').onclick = () => {
   const m = curModel(), FU = MMPA.fusion, opts = fusionOpts();
   try {
     const z = FU.scriptZip(m, project.profiles, fusionPart, opts);
-    m.fusion = { ...(m.fusion || {}), [fusionPart]: opts.fromY }; persist();
+    m.fusion = { ...(m.fusion || {}), [fusionPart]: opts.fromY, board: { ...((m.fusion || {}).board || {}), [fusionPart]: opts.board }, rootAngle: { ...((m.fusion || {}).rootAngle || {}), [fusionPart]: opts.rootAngle }, rootChord: { ...((m.fusion || {}).rootChord || {}), [fusionPart]: opts.rootChord } }; persist();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([z.bytes], { type: 'application/zip' }));
     a.download = z.name;
