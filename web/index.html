@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <script>try{ const t=localStorage.getItem('mmpa.theme'); if (t==='light'||t==='dark') document.documentElement.dataset.theme=t; }catch(e){}</script>
 <script src="vendor/chart.umd.min.js"></script>
-<script>window.MMPA_BUILD = '76'; // bei jeder Änderung an den Rechenkernen erhöhen (Worker und Seite müssen zusammenpassen)</script>
+<script>window.MMPA_BUILD = '77'; // bei jeder Änderung an den Rechenkernen erhöhen (Worker und Seite müssen zusammenpassen)</script>
 <script src="core/profil.js"></script>
 <script src="core/nf-gewichte.js"></script>
 <script src="core/neuralfoil.js"></script>
@@ -38,6 +38,7 @@
 <script src="core/import3d.js"></script>
 <script src="core/bauteile3d.js?v=71"></script>
 <script src="core/skalieren.js?v=76"></script>
+<script src="core/segmente.js?v=77"></script>
 <style>
 /* Layout wie MM Flight Analyzer: Kopfzeile, Tabs, links Liste (Profile/Polaren), rechts Kennzahlen und Diagramme */
 :root{
@@ -295,6 +296,8 @@ td .dash{display:inline-block;width:14px;height:3px;margin-right:6px;vertical-al
 tr.low td{color:var(--warn)}
 .plan{position:relative;width:100%;height:260px}
 .plan canvas{position:absolute;inset:0;width:100%;height:100%}
+.merge-plan{height:170px;border:1px solid var(--line);border-radius:8px}
+.merge-legend{display:flex;gap:14px;flex-wrap:wrap}.merge-legend .lg-keep{color:var(--accent)}.merge-legend .lg-drop{color:var(--bad)}.merge-legend .lg-old{color:var(--muted)}
 .plan3d{display:flex;flex-direction:column;gap:6px}
 .p3host{position:relative;width:100%;height:clamp(260px,46vh,560px);border-radius:6px;overflow:hidden;background:var(--bg)}
 .p3host canvas{position:absolute;inset:0;width:100%!important;height:100%!important;touch-action:none;display:block}
@@ -762,7 +765,7 @@ body.asking .askpop button,body.asking .askpop select{cursor:pointer!important}
 <section class="pol-box">
           <div class="pol-head"><h2>Flügel</h2><span class="status" id="wingInfo"></span></div>
           <div class="tablewrap"><table class="st-table" id="wingTable"></table></div>
-          <div class="btnrow"><button type="button" class="btn ghost sm" data-add="wing">Station anfügen</button><button type="button" class="btn ghost sm" data-sfw="wing" title="Flügel aus StepFour-Dateien (.sfw) übernehmen: Tiefe, Pfeilung, Profil, Dicke und Wölbung je Station">SFW laden …</button><button type="button" class="btn ghost sm" data-fusion="wing" title="Skript für Autodesk Fusion (ZIP mit Skriptordner): Skizzen je Station und Loft zum Körper">Für Fusion …</button><button type="button" class="iconbtn sm" data-info="info-fusion" aria-expanded="false" aria-controls="info-fusion" aria-label="So kommt die Fläche nach Fusion">i</button></div>
+          <div class="btnrow"><button type="button" class="btn ghost sm" data-add="wing">Station anfügen</button><button type="button" class="btn ghost sm" data-sfw="wing" title="Flügel aus StepFour-Dateien (.sfw) übernehmen: Tiefe, Pfeilung, Profil, Dicke und Wölbung je Station">SFW laden …</button><button type="button" class="btn ghost sm" data-fusion="wing" title="Skript für Autodesk Fusion (ZIP mit Skriptordner): Skizzen je Station und Loft zum Körper">Für Fusion …</button><button type="button" class="btn ghost sm" data-merge="wing" title="Stationen auf geraden Stücken weglassen: weniger Segmente, z. B. weniger Styroporkerne zum Schneiden">Segmente zusammenfassen …</button><button type="button" class="iconbtn sm" data-info="info-fusion" aria-expanded="false" aria-controls="info-fusion" aria-label="So kommt die Fläche nach Fusion">i</button></div>
           <div class="infopop" id="info-fusion" hidden>
             <p><b>Für Fusion:</b> lädt ein ZIP mit einem Skriptordner (Python-Skript und .manifest) mit allen Stationen dieser Fläche, so wie die App sie rechnet: Profil mit Dicke, Wölbung, Rücklagen und Endleistendicke, Tiefe, Pfeilung, V-Form und Schränkung (um die Nasenleiste). ZIP entpacken, in Fusion unter Dienstprogramme → Add-Ins → Skripte und Zusatzmodule (Shift+S) mit „+“ → „Skript oder Zusatzmodul von Gerät“ den Ordner wählen, dann das Skript auswählen und ausführen (ein Design muss offen sein). Es legt eine neue Komponente an: je Schnitt eine Ebene mit Skizze (Profil als Spline, Endleiste als Linie) und einen Loft zum Volumenkörper, an jedem Knick der V-Form ein neuer Abschnitt.</p>
             <p>Im Fenster wählst Du, ab welcher Station exportiert wird, z. B. ab der Wurzelrippe ohne das Segment im Rumpf (vorgeschlagen: die erste Station, die sich von der nächsten unterscheidet; die Wahl bleibt im Modell). Der Nullpunkt ist die Nasenleiste dieser Station, X die Spannweite ab dort. Lange Segmente bekommen alle 100 mm einen linearen Zwischenschnitt, damit Nasen- und Endleiste dazwischen gerade bleiben. Am Randbogen rechnet das Skript aus den letzten zwei Stationen hoch, wo die Ellipse auf Tiefe null kommt, und lässt den Loft dort in einem Punkt enden. Je mehr Stationen am Rand, desto genauer der Bogen.</p>
@@ -788,7 +791,7 @@ body.asking .askpop button,body.asking .askpop select{cursor:pointer!important}
 <section class="pol-box">
           <div class="pol-head"><h2>Höhenleitwerk</h2><span class="status" id="tailInfo"></span></div>
           <div class="tablewrap"><table class="st-table" id="tailTable"></table></div>
-          <div class="btnrow"><button type="button" class="btn ghost sm" data-add="tail">Station anfügen</button><button type="button" class="btn ghost sm" data-sfw="tail" title="HLW aus StepFour-Dateien (.sfw) übernehmen: Tiefe, Pfeilung, Profil, Dicke und Wölbung je Station">SFW laden …</button><button type="button" class="btn ghost sm" data-fusion="tail" title="Skript für Autodesk Fusion (ZIP mit Skriptordner): Skizzen je Station und Loft zum Körper">Für Fusion …</button><span class="hint">V-Leitwerk: V-Form eintragen, z. B. 40°. Profil leer lassen für eine ebene Platte.</span></div>
+          <div class="btnrow"><button type="button" class="btn ghost sm" data-add="tail">Station anfügen</button><button type="button" class="btn ghost sm" data-sfw="tail" title="HLW aus StepFour-Dateien (.sfw) übernehmen: Tiefe, Pfeilung, Profil, Dicke und Wölbung je Station">SFW laden …</button><button type="button" class="btn ghost sm" data-fusion="tail" title="Skript für Autodesk Fusion (ZIP mit Skriptordner): Skizzen je Station und Loft zum Körper">Für Fusion …</button><button type="button" class="btn ghost sm" data-merge="tail" title="Stationen auf geraden Stücken weglassen: weniger Segmente">Segmente zusammenfassen …</button><span class="hint">V-Leitwerk: V-Form eintragen, z. B. 40°. Profil leer lassen für eine ebene Platte.</span></div>
           <div class="form" id="bTail">
             <div class="field"><span>Bauweise Leitwerk <button type="button" class="iconbtn sm" data-info="info-buildT" aria-expanded="false" aria-controls="info-buildT" aria-label="So wird die Bauweise gerechnet">i</button></span><span class="seg" data-bk="type"><button type="button" data-v="voll">Vollbeplankt</button><button type="button" data-v="rippen">Rippen</button></span></div>
             <label class="field" data-rib><span>Beplankung oben bis</span><span class="row"><input class="num" data-bk="top" type="number" step="1" min="0" max="100"><span class="u">%</span></span></label>
@@ -975,6 +978,20 @@ body.asking .askpop button,body.asking .askpop select{cursor:pointer!important}
     <label class="field"><span>Ab Station</span><select id="fusionFrom"></select></label>
     <p class="hint" id="fusionInfo"></p>
     <div class="row end"><button type="button" class="btn ghost" id="fusionCancel">Abbrechen</button><button type="button" class="btn" id="fusionGo">ZIP laden</button></div>
+  </div>
+</dialog>
+
+<dialog id="mergeDlg">
+  <h2 id="mergeTitle">Segmente zusammenfassen</h2>
+  <div class="setform">
+    <label class="field"><span>Toleranz</span><span class="row"><input type="range" id="mergeR" min="0.05" max="3" step="0.05" aria-label="Toleranz Schieber"><input class="num" id="mergeTol" type="number" step="0.05" min="0" max="50" aria-label="Toleranz"><span class="u">mm</span></span></label>
+    <label class="field"><span>Längstes Segment</span><span class="row"><input class="num" id="mergeMax" type="number" step="10" min="0" placeholder="–" title="Leer = beliebig lang. Z. B. die Länge deines Styroporblocks oder Schneidbogens"><span class="u">mm</span></span></label>
+    <div class="plan merge-plan"><canvas id="mergeCv" aria-label="Vorschau: Grundriss vorher und nachher"></canvas></div>
+    <p class="hint merge-legend"><span class="lg-keep">━ bleibt</span> <span class="lg-drop">┅ fällt weg</span> <span class="lg-old">── Umriss vorher</span></p>
+    <p class="hint" id="mergeInfo"></p>
+    <div class="field"><span>Ergebnis</span><span class="seg" id="mergeTarget"><button type="button" data-v="copy">Als neues Modell</button><button type="button" data-v="self">Dieses Modell ändern</button></span></div>
+    <p class="hint">Eine Station fällt weg, wenn das Segment ohne sie überall höchstens um die Toleranz vom bisherigen Flügel abweicht: Tiefe, Versatz, Schränkung, Profildicke und -wölbung, auch ein Profilwechsel, gemessen in mm an Ober- und Unterseite, so wie der Heissdraht zwischen zwei Rippenschablonen schneidet. Stationen, an denen sich V-Form oder Klappe ändern, bleiben immer. Holm, Verbinder und Schalenlagen hängen an der Spannweite und bleiben, wie sie sind.</p>
+    <div class="row end"><button type="button" class="btn ghost" id="mergeCancel">Abbrechen</button><button type="button" class="btn" id="mergeGo">Zusammenfassen</button></div>
   </div>
 </dialog>
 
@@ -2251,6 +2268,167 @@ $('scaleGo').onclick = () => {
   $('scaleDlg').close(); persist(); renderModel();
   toast(`${s.name} mit Faktor ${kTxt(k)}: Spannweite ${fmt(MD_span(s) / 1000, 2)} m, ${fmt(s.mass, 0)} g`);
 };
+
+// ---------- Segmente zusammenfassen: Stationen auf geraden Stücken weglassen (weniger Styroporkerne) ----------
+const mergeUi = { which: 'wing', tol: +(store.get('mmpa.mergeTol') || 0.3), maxLen: null, target: store.get('mmpa.mergeTarget') || 'copy', res: null };
+const MERGE_XS = Array.from({ length: 25 }, (_, k) => (1 - Math.cos((Math.PI * k) / 24)) / 2);
+function mergeShape(st) {
+  try {
+    const g = window.MMPA.modell.stationGeometry(st, project.profiles);
+    if (!g) return null;
+    const r = window.MMPA.profil.thicknessCamber(g.geo, MERGE_XS);
+    return { xs: MERGE_XS, yu: r.yu, yl: r.yl };
+  } catch {
+    return null;
+  }
+}
+function mergeDraw(st, res) {
+  const cv = $('mergeCv');
+  if (!cv) return;
+  const rc = cv.getBoundingClientRect();
+  const dpr = devicePixelRatio || 1;
+  cv.width = Math.round(rc.width * dpr);
+  cv.height = Math.round(rc.height * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, rc.width, rc.height);
+  if (st.length < 2) return;
+  const y0 = st[0].y;
+  const y1 = st[st.length - 1].y;
+  const xmin = Math.min(...st.map((s) => s.offset || 0));
+  const xmax = Math.max(...st.map((s) => (s.offset || 0) + s.chord));
+  const pad = 12;
+  const sc = Math.min((rc.width - 2 * pad) / Math.max(1, y1 - y0), (rc.height - 2 * pad) / Math.max(1, xmax - xmin));
+  const ox = (rc.width - (y1 - y0) * sc) / 2;
+  const oy = (rc.height - (xmax - xmin) * sc) / 2;
+  const X = (y) => ox + (y - y0) * sc;
+  const Y = (x) => oy + (x - xmin) * sc;
+  const outline = (list, color, w) => {
+    g.beginPath();
+    list.forEach((s, i) => (i ? g.lineTo(X(s.y), Y(s.offset || 0)) : g.moveTo(X(s.y), Y(s.offset || 0))));
+    [...list].reverse().forEach((s) => g.lineTo(X(s.y), Y((s.offset || 0) + s.chord)));
+    g.closePath();
+    g.strokeStyle = color;
+    g.lineWidth = w;
+    g.stroke();
+  };
+  const kept = res.keep.map((i) => st[i]);
+  g.fillStyle = css('--accent-soft') || 'rgba(0,0,0,0.05)';
+  g.beginPath();
+  kept.forEach((s, i) => (i ? g.lineTo(X(s.y), Y(s.offset || 0)) : g.moveTo(X(s.y), Y(s.offset || 0))));
+  [...kept].reverse().forEach((s) => g.lineTo(X(s.y), Y((s.offset || 0) + s.chord)));
+  g.fill();
+  outline(st, css('--muted'), 1);
+  const drop = new Set(res.removed);
+  st.forEach((s, i) => {
+    g.beginPath();
+    g.moveTo(X(s.y), Y(s.offset || 0));
+    g.lineTo(X(s.y), Y((s.offset || 0) + s.chord));
+    g.setLineDash(drop.has(i) ? [3, 3] : []);
+    g.strokeStyle = drop.has(i) ? css('--bad') : css('--accent');
+    g.lineWidth = drop.has(i) ? 1 : 1.6;
+    g.stroke();
+  });
+  g.setLineDash([]);
+  outline(kept, css('--accent'), 1.6);
+}
+function mergeSync(from) {
+  const m = curModel();
+  const st = m[mergeUi.which].stations;
+  if (from !== 'r') $('mergeR').value = Math.min(3, Math.max(0.05, mergeUi.tol));
+  if (from !== 'tol') $('mergeTol').value = +mergeUi.tol.toFixed(2);
+  $('mergeTarget').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === mergeUi.target)));
+  const SG = window.MMPA.segmente;
+  const res = SG.simplify(st, mergeShape, { tol: mergeUi.tol, maxLen: mergeUi.maxLen });
+  mergeUi.res = res;
+  const part = mergeUi.which === 'wing' ? 'Flügel' : 'Höhenleitwerk';
+  const n0 = st.length;
+  const n1 = res.keep.length;
+  const yTxt = (i) => fmt(st[i].y, 0);
+  let worst = -1;
+  res.removed.forEach((k) => {
+    if (worst < 0 || res.dev[k] > res.dev[worst]) worst = k;
+  });
+  const pd = SG.planformDeviation(st, res);
+  const VL = window.MMPA.vlm;
+  const a0 = VL.planform(st).area / 1e4;
+  const a1 = VL.planform(SG.apply(st, res)).area / 1e4;
+  let txt = `${part}: ${n0} → ${n1} Stationen, also ${n0 - 1} → ${n1 - 1} Segmente je Seite.`;
+  if (res.removed.length) {
+    txt += ` Fällt weg: y ${res.removed.map(yTxt).join(', ')} mm. Grösste Abweichung ${fmt(res.maxDev, 2)} mm (bei y ${yTxt(worst)}), im Grundriss ${fmt(pd.max, 2)} mm. Fläche ${fmt(a0, 2)} → ${fmt(a1, 2)} dm² (beide Seiten).`;
+  } else txt += ' Mit dieser Toleranz fällt keine Station weg.';
+  if (res.forced.length) txt += ` Bleiben wegen V-Form oder Klappe: y ${res.forced.map(yTxt).join(', ')} mm.`;
+  $('mergeInfo').textContent = txt;
+  $('mergeGo').disabled = !res.removed.length;
+  $('mergeGo').textContent = mergeUi.target === 'copy' ? 'Neues Modell anlegen' : 'Zusammenfassen';
+  mergeDraw(st, res);
+}
+let mergeRaf = 0;
+const mergeLater = (from) => {
+  cancelAnimationFrame(mergeRaf);
+  mergeRaf = requestAnimationFrame(() => mergeSync(from));
+};
+if ($('mergeDlg')) {
+  document.querySelectorAll('[data-merge]').forEach((b) =>
+    b.addEventListener('click', () => {
+      mergeUi.which = b.dataset.merge;
+      $('mergeTitle').textContent = `Segmente zusammenfassen: ${mergeUi.which === 'wing' ? 'Flügel' : 'Höhenleitwerk'}`;
+      $('mergeMax').value = mergeUi.maxLen ?? '';
+      $('mergeDlg').showModal();
+      mergeSync();
+    }),
+  );
+  $('mergeCancel').onclick = () => $('mergeDlg').close();
+  const setTol = (v, from) => {
+    if (Number.isFinite(v) && v >= 0) {
+      mergeUi.tol = Math.min(50, v);
+      store.set('mmpa.mergeTol', String(mergeUi.tol));
+      mergeLater(from);
+    }
+  };
+  $('mergeR').addEventListener('input', () => setTol(parseFloat($('mergeR').value), 'r'));
+  $('mergeTol').addEventListener('input', () => setTol(parseFloat($('mergeTol').value), 'tol'));
+  $('mergeTol').addEventListener('change', () => mergeSync());
+  $('mergeMax').addEventListener('input', () => {
+    const v = parseFloat($('mergeMax').value);
+    mergeUi.maxLen = Number.isFinite(v) && v > 0 ? v : null;
+    mergeLater('max');
+  });
+  $('mergeTarget').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    mergeUi.target = b.dataset.v;
+    store.set('mmpa.mergeTarget', b.dataset.v);
+    mergeSync();
+  };
+  $('mergeGo').onclick = () => {
+    const m = curModel();
+    const which = mergeUi.which;
+    const st = m[which].stations;
+    const res = window.MMPA.segmente.simplify(st, mergeShape, { tol: mergeUi.tol, maxLen: mergeUi.maxLen });
+    if (!res.removed.length) return;
+    const list = window.MMPA.segmente.apply(st, res);
+    const part = which === 'wing' ? 'Flügel' : 'HLW';
+    let name = m.name;
+    if (mergeUi.target === 'copy') {
+      const c = JSON.parse(JSON.stringify(m));
+      c.id = Math.random().toString(36).slice(2, 10);
+      c.name = `${m.name} ${part} ${list.length - 1} Segm.`;
+      c[which].stations = list;
+      project.models.push(c);
+      store.set('mmpa.model', c.id);
+      name = c.name;
+    } else {
+      if (window.histMark) window.histMark(`vor Segmente zusammenfassen (${part}) von ${m.name}`);
+      m[which].stations = list;
+    }
+    stAct[which] = 0;
+    $('mergeDlg').close();
+    persist();
+    renderModel();
+    toast(`${name}: ${part} ${st.length} → ${list.length} Stationen, grösste Abweichung ${fmt(res.maxDev, 2)} mm`);
+  };
+}
 
 // Allgemeine Eingaben
 function syncModelForm() {
